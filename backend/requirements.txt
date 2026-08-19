@@ -1,0 +1,19 @@
+# ── Core API ──────────────────────────────────────────────────────────────────
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+python-multipart==0.0.9
+websockets==12.0
+python-dotenv==1.0.1
+
+# ── ML stack ──────────────────────────────────────────────────────────────────
+torch==2.3.1
+torch_geometric==2.5.3
+pandas==2.2.2
+numpy==1.26.4
+scikit-learn==1.5.0
+networkx==3.3
+
+# ── Database ──────────────────────────────────────────────────────────────────
+sqlalchemy[asyncio]==2.0.31
+asyncpg==0.29.0
+alembic==1.13.2

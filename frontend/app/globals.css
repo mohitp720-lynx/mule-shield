@@ -1,0 +1,95 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── CSS custom properties (mirrors static/index.html tokens) ─────────────── */
+:root {
+  --bg-primary:      #040d1a;
+  --bg-card:         rgba(8, 24, 52, 0.88);
+  --bg-card-border:  rgba(0, 200, 255, 0.13);
+  --accent-cyan:     #00c8ff;
+  --accent-purple:   #7b2fff;
+  --risk-low:        #00e676;
+  --risk-medium:     #ffd600;
+  --risk-high:       #ff6d00;
+  --risk-critical:   #ff1744;
+  --text-primary:    #e8f4ff;
+  --text-secondary:  #7ba3cc;
+  --text-muted:      #3d6080;
+  --glow-cyan:       0 0 20px rgba(0, 200, 255, 0.4);
+  --glow-purple:     0 0 20px rgba(123, 47, 255, 0.4);
+  --panel:           rgba(4, 18, 40, 0.92);
+}
+
+/* ── Reset & base ─────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--bg-primary);
+  background-image:
+    radial-gradient(ellipse at 10% 20%, rgba(0, 120, 200, 0.06) 0%, transparent 50%),
+    radial-gradient(ellipse at 90% 80%, rgba(123, 47, 255, 0.06) 0%, transparent 50%);
+  min-height: 100vh;
+}
+
+/* ── Scrollbar styling ────────────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bg-card-border);
+  border-radius: 4px;
+}
+
+/* ── Utility classes used across Phase 5 components ─────────────────────── */
+@layer components {
+  .gradient-text {
+    background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--bg-card-border);
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--glow-cyan);
+  }
+
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--risk-low);
+    animation: pulse-live 1.4s ease-in-out infinite;
+  }
+
+  .risk-badge-low      { color: var(--risk-low);      }
+  .risk-badge-medium   { color: var(--risk-medium);   }
+  .risk-badge-high     { color: var(--risk-high);     }
+  .risk-badge-critical { color: var(--risk-critical); }
+}

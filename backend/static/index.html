@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AML-GNN Engine | Real-Time Mule Account & Money Laundering Detection</title>
+  <meta name="description" content="Real-time Graph Neural Network engine for detecting mule accounts and money laundering patterns in financial transaction networks." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-primary:#040d1a; --bg-card:rgba(8,24,52,0.88); --bg-card-border:rgba(0,200,255,0.13);
+      --accent-cyan:#00c8ff; --accent-purple:#7b2fff;
+      --risk-low:#00e676; --risk-medium:#ffd600; --risk-high:#ff6d00; --risk-critical:#ff1744;
+      --text-primary:#e8f4ff; --text-secondary:#7ba3cc; --text-muted:#3d6080;
+      --glow-cyan:0 0 20px rgba(0,200,255,0.4);
+      --panel:rgba(4,18,40,0.92);
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Inter',sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;overflow-x:hidden;
+      background-image:radial-gradient(ellipse at 10% 20%,rgba(0,120,200,0.06) 0%,transparent 50%),
+        radial-gradient(ellipse at 90% 80%,rgba(123,47,255,0.06) 0%,transparent 50%);}
+
+    /* HEADER */
+    #header{display:flex;align-items:center;justify-content:space-between;padding:11px 22px;
+      background:rgba(4,13,26,0.97);border-bottom:1px solid var(--bg-card-border);
+      position:sticky;top:0;z-index:100;backdrop-filter:blur(12px);}
+    .logo-area{display:flex;align-items:center;gap:13px}
+    .logo-icon{width:40px;height:40px;background:linear-gradient(135deg,#00c8ff,#7b2fff);border-radius:10px;
+      display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:var(--glow-cyan);}
+    .logo-text h1{font-size:16px;font-weight:700;background:linear-gradient(90deg,#00c8ff,#7b2fff);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .logo-text p{font-size:9px;color:var(--text-secondary);letter-spacing:1.5px;text-transform:uppercase}
+    .header-metrics{display:flex;gap:20px;align-items:center}
+    .metric-badge{display:flex;flex-direction:column;align-items:center;padding:5px 13px;
+      background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:8px;min-width:82px}
+    .metric-badge .val{font-size:17px;font-weight:700;color:var(--accent-cyan);font-family:'JetBrains Mono',monospace}
+    .metric-badge .lbl{font-size:9px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:1px;margin-top:1px}
+    .live-indicator{display:flex;align-items:center;gap:8px;padding:6px 13px;
+      background:rgba(0,230,118,0.08);border:1px solid rgba(0,230,118,0.25);border-radius:20px;
+      font-size:11px;font-weight:600;color:var(--risk-low)}
+    .live-dot{width:8px;height:8px;border-radius:50%;background:var(--risk-low);animation:pulse-live 1.4s ease-in-out infinite}
+    @keyframes pulse-live{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
+    .ws-badge{font-size:9px;padding:3px 9px;border-radius:10px;font-weight:600;letter-spacing:.5px}
+    .ws-connected{background:rgba(0,230,118,.1);border:1px solid rgba(0,230,118,.3);color:var(--risk-low)}
+    .ws-disconnected{background:rgba(255,23,68,.1);border:1px solid rgba(255,23,68,.3);color:var(--risk-critical)}
+    .controls-area{display:flex;gap:8px;align-items:center}
+    .btn{padding:6px 14px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;border:none;transition:all .2s;font-family:'Inter',sans-serif}
+    .btn-primary{background:linear-gradient(135deg,#00c8ff,#7b2fff);color:#fff}
+    .btn-primary:hover{transform:translateY(-1px);box-shadow:var(--glow-cyan)}
+    .btn-outline{background:transparent;border:1px solid var(--bg-card-border);color:var(--text-secondary)}
+    .btn-outline:hover{border-color:var(--accent-cyan);color:var(--accent-cyan)}
+    .btn-danger{background:rgba(255,23,68,.15);border:1px solid rgba(255,23,68,.4);color:var(--risk-critical)}
+    .btn-upload{background:rgba(123,47,255,.15);border:1px solid rgba(123,47,255,.35);color:#a56fff}
+
+    /* LAYOUT */
+    #main-layout{display:grid;grid-template-columns:268px 1fr 288px;grid-template-rows:60vh calc(40vh - 62px);height:calc(100vh - 62px)}
+    .panel{background:var(--panel);border:1px solid var(--bg-card-border);backdrop-filter:blur(8px);overflow:hidden;display:flex;flex-direction:column}
+    .panel-header{padding:11px 15px;background:rgba(0,200,255,.04);border-bottom:1px solid var(--bg-card-border);display:flex;align-items:center;justify-content:space-between}
+    .panel-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--accent-cyan)}
+    .panel-body{flex:1;overflow-y:auto;padding:13px}
+    .panel-body::-webkit-scrollbar{width:4px}
+    .panel-body::-webkit-scrollbar-thumb{background:var(--bg-card-border);border-radius:4px}
+
+    /* LEFT PANEL */
+    #left-panel{grid-column:1;grid-row:1/3}
+    .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:11px}
+    .stat-card{background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:10px;padding:9px;text-align:center}
+    .stat-card .num{font-size:19px;font-weight:800;font-family:'JetBrains Mono',monospace;
+      background:linear-gradient(135deg,var(--accent-cyan),var(--accent-purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .stat-card .desc{font-size:8px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.8px;margin-top:2px}
+    .section-divider{height:1px;background:var(--bg-card-border);margin:10px 0}
+    .sub-label{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;margin-top:8px}
+    .gnn-layer-row{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:8px;margin-bottom:5px;
+      background:rgba(0,200,255,.04);border:1px solid rgba(0,200,255,.08);font-size:10px}
+    .gnn-layer-num{width:20px;height:20px;background:linear-gradient(135deg,var(--accent-purple),var(--accent-cyan));
+      border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0}
+    .gnn-layer-info{flex:1}
+    .gnn-layer-name{font-weight:600;color:var(--text-primary);font-size:10px}
+    .gnn-layer-desc{font-size:8px;color:var(--text-secondary);margin-top:1px}
+    .active-dot{width:6px;height:6px;border-radius:50%;background:var(--accent-cyan);animation:pulse-live 1s ease-in-out infinite}
+
+    #account-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;height:160px;text-align:center;color:var(--text-muted);font-size:11px;gap:9px}
+    #account-placeholder .icon{font-size:34px;opacity:.3}
+    #account-inspector{display:none}
+    .inspector-avatar{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;margin:0 auto 9px}
+    .risk-tag{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:12px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+    .risk-tag.low{background:rgba(0,230,118,.12);color:var(--risk-low);border:1px solid rgba(0,230,118,.3)}
+    .risk-tag.medium{background:rgba(255,214,0,.12);color:var(--risk-medium);border:1px solid rgba(255,214,0,.3)}
+    .risk-tag.high{background:rgba(255,109,0,.12);color:var(--risk-high);border:1px solid rgba(255,109,0,.3)}
+    .risk-tag.critical{background:rgba(255,23,68,.12);color:var(--risk-critical);border:1px solid rgba(255,23,68,.3)}
+    .info-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(0,200,255,.05);font-size:10px}
+    .info-row .key{color:var(--text-secondary)}
+    .info-row .val{color:var(--text-primary);font-weight:600;font-family:'JetBrains Mono',monospace;font-size:9px}
+    .risk-bar-container{margin:9px 0}
+    .risk-bar-label{display:flex;justify-content:space-between;font-size:10px;margin-bottom:4px}
+    .risk-bar-track{height:6px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden}
+    .risk-bar-fill{height:100%;border-radius:4px;transition:width .5s ease}
+    .pattern-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;font-size:9px;font-weight:600;margin:2px;background:rgba(255,23,68,.1);border:1px solid rgba(255,23,68,.25);color:var(--risk-critical)}
+    .embedding-vis{display:flex;gap:2px;align-items:flex-end;height:40px;margin-top:7px}
+    .embed-bar{flex:1;background:linear-gradient(to top,var(--accent-purple),var(--accent-cyan));border-radius:2px 2px 0 0;opacity:.7;transition:height .4s ease}
+
+    /* CENTER GRAPH */
+    #center-panel{grid-column:2;grid-row:1;position:relative;border-left:1px solid var(--bg-card-border);border-right:1px solid var(--bg-card-border)}
+    #graph-svg{width:100%;height:100%}
+    .graph-overlay-info{position:absolute;top:50px;left:13px;display:flex;gap:7px;flex-wrap:wrap}
+    .graph-stat{padding:4px 9px;background:rgba(4,13,26,.84);border:1px solid var(--bg-card-border);border-radius:6px;font-size:9px;backdrop-filter:blur(6px)}
+    .graph-stat span{color:var(--accent-cyan);font-weight:700;font-family:'JetBrains Mono',monospace}
+    .legend{position:absolute;bottom:11px;left:13px;display:flex;gap:12px;background:rgba(4,13,26,.84);border:1px solid var(--bg-card-border);border-radius:8px;padding:6px 12px;backdrop-filter:blur(6px)}
+    .legend-item{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--text-secondary)}
+    .legend-dot{width:8px;height:8px;border-radius:50%}
+    .gnn-badge{position:absolute;top:50px;right:13px;background:rgba(4,13,26,.88);border:1px solid rgba(123,47,255,.3);border-radius:8px;padding:7px 12px;font-size:9px;color:var(--text-secondary);backdrop-filter:blur(6px)}
+    .gnn-badge .lv{color:var(--accent-purple);font-weight:700}
+    .node-label{fill:rgba(232,244,255,.65);font-size:8px;font-family:'JetBrains Mono',monospace;pointer-events:none}
+
+    /* RIGHT PANEL */
+    #right-panel{grid-column:3;grid-row:1/3}
+    .alert-item{border:1px solid;border-radius:9px;padding:9px 11px;margin-bottom:7px;font-size:10px;animation:slide-in .35s ease;position:relative;overflow:hidden}
+    @keyframes slide-in{from{transform:translateX(18px);opacity:0}to{transform:translateX(0);opacity:1}}
+    .alert-item::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
+    .alert-critical{background:rgba(255,23,68,.08);border-color:rgba(255,23,68,.3)}
+    .alert-critical::before{background:var(--risk-critical)}
+    .alert-high{background:rgba(255,109,0,.08);border-color:rgba(255,109,0,.3)}
+    .alert-high::before{background:var(--risk-high)}
+    .alert-medium{background:rgba(255,214,0,.08);border-color:rgba(255,214,0,.3)}
+    .alert-medium::before{background:var(--risk-medium)}
+    .alert-info{background:rgba(0,200,255,.06);border-color:rgba(0,200,255,.2)}
+    .alert-info::before{background:var(--accent-cyan)}
+    .alert-header{display:flex;justify-content:space-between;margin-bottom:3px}
+    .alert-type{font-weight:700;font-size:9px;text-transform:uppercase;letter-spacing:1px}
+    .alert-time{color:var(--text-muted);font-size:8px;font-family:'JetBrains Mono',monospace}
+    .alert-msg{color:var(--text-secondary);line-height:1.4;font-size:10px}
+    .alert-accounts{margin-top:3px;font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--accent-cyan)}
+
+    /* BOTTOM */
+    #bottom-center{grid-column:2;grid-row:2;border-left:1px solid var(--bg-card-border);border-right:1px solid var(--bg-card-border);border-top:1px solid var(--bg-card-border)}
+    #analytics-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px;height:100%;padding:11px}
+    .chart-card{background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:11px;padding:9px;display:flex;flex-direction:column}
+    .chart-card-title{font-size:9px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px}
+    .chart-card canvas{flex:1;min-height:0}
+
+    /* TOOLTIP */
+    #tooltip{position:fixed;background:rgba(4,13,26,.97);border:1px solid var(--bg-card-border);border-radius:10px;padding:9px 13px;font-size:10px;pointer-events:none;z-index:9999;backdrop-filter:blur(10px);display:none;min-width:145px}
+    .pattern-badge{padding:2px 6px;border-radius:4px;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.8px}
+    .pattern-SMURFING{background:rgba(255,109,0,.15);color:var(--risk-high);border:1px solid rgba(255,109,0,.3)}
+    .pattern-LAYERING{background:rgba(255,23,68,.15);color:var(--risk-critical);border:1px solid rgba(255,23,68,.3)}
+    .pattern-MULE-CHAIN{background:rgba(123,47,255,.15);color:#a56fff;border:1px solid rgba(123,47,255,.3)}
+    .pattern-FAN-OUT{background:rgba(0,200,255,.12);color:var(--accent-cyan);border:1px solid rgba(0,200,255,.3)}
+    .pattern-FAN-IN{background:rgba(255,214,0,.12);color:var(--risk-medium);border:1px solid rgba(255,214,0,.3)}
+    #speed-display{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--accent-cyan);min-width:46px;text-align:center}
+    *{scrollbar-width:thin;scrollbar-color:var(--bg-card-border) transparent}
+
+    /* Upload modal */
+    #upload-modal{display:none;position:fixed;inset:0;z-index:500;background:rgba(4,13,26,.82);align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+    #upload-modal.open{display:flex}
+    .modal-card{background:rgba(7,20,40,.97);border:1px solid var(--bg-card-border);border-radius:16px;padding:28px 32px;min-width:400px;max-width:480px}
+    .modal-title{font-size:15px;font-weight:700;margin-bottom:4px}
+    .modal-subtitle{font-size:11px;color:var(--text-secondary);margin-bottom:20px}
+    .file-input-wrap{margin-bottom:12px}
+    .file-input-wrap label{display:block;font-size:10px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px}
+    .file-input-wrap input[type=file]{width:100%;background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:8px;padding:8px;color:var(--text-primary);font-size:11px;cursor:pointer}
+    .modal-note{font-size:9px;color:var(--text-muted);margin-top:12px;line-height:1.5}
+    #upload-status{margin-top:10px;font-size:11px;min-height:16px}
+  </style>
+</head>
+<body>
+
+<header id="header">
+  <div class="logo-area">
+    <div class="logo-icon">🕸️</div>
+    <div class="logo-text">
+      <h1>AML-GNN Engine</h1>
+      <p>Real-Time Financial Crime Detection · GraphSAGE Backend</p>
+    </div>
+  </div>
+  <div class="header-metrics">
+    <div class="metric-badge"><span class="val" id="hdr-auc">—</span><span class="lbl">ROC-AUC</span></div>
+    <div class="metric-badge"><span class="val" id="hdr-f1">—</span><span class="lbl">F1 Score</span></div>
+    <div class="metric-badge"><span class="val" id="hdr-prec">—</span><span class="lbl">Precision</span></div>
+    <div class="metric-badge"><span class="val" id="hdr-flagged" style="color:#ff6d00">0</span><span class="lbl">Flagged</span></div>
+    <span id="ws-status" class="ws-badge ws-disconnected">⬤ Disconnected</span>
+    <div class="live-indicator"><div class="live-dot"></div>LIVE</div>
+  </div>
+  <div class="controls-area">
+    <button class="btn btn-primary" onclick="injectScenario('smurfing')">💉 Smurfing Ring</button>
+    <button class="btn btn-danger" onclick="injectScenario('mule_chain')">🔴 Mule Chain</button>
+    <button class="btn btn-upload" onclick="openUpload()">📂 Upload CSV</button>
+    <button class="btn btn-outline" id="pause-btn" onclick="togglePause()">⏸ Pause</button>
+  </div>
+</header>
+
+<div id="main-layout">
+
+  <!-- LEFT -->
+  <div class="panel" id="left-panel">
+    <div class="panel-header">
+      <span class="panel-title">🔍 Account Inspector</span>
+      <span style="font-size:9px;color:var(--text-muted)">Click a node</span>
+    </div>
+    <div class="panel-body">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="num" id="stat-nodes">—</div><div class="desc">Accounts</div></div>
+        <div class="stat-card"><div class="num" id="stat-edges">—</div><div class="desc">Transactions</div></div>
+        <div class="stat-card"><div class="num" id="stat-mules" style="background:linear-gradient(135deg,#ff1744,#ff6d00);-webkit-background-clip:text;-webkit-text-fill-color:transparent">—</div><div class="desc">Mules</div></div>
+        <div class="stat-card"><div class="num" id="stat-volume">$—</div><div class="desc">Volume</div></div>
+      </div>
+      <div class="section-divider"></div>
+      <div class="sub-label">GNN Architecture · GraphSAGE</div>
+      <div class="gnn-layer-row"><div class="gnn-layer-num">1</div><div class="gnn-layer-info"><div class="gnn-layer-name">Feature Extraction</div><div class="gnn-layer-desc">8 features → 64-dim embedding</div></div><div class="active-dot"></div></div>
+      <div class="gnn-layer-row"><div class="gnn-layer-num">2</div><div class="gnn-layer-info"><div class="gnn-layer-name">Neighbor Aggregation</div><div class="gnn-layer-desc">SAGEConv mean pooling</div></div><div class="active-dot"></div></div>
+      <div class="gnn-layer-row"><div class="gnn-layer-num">3</div><div class="gnn-layer-info"><div class="gnn-layer-name">Risk Classification</div><div class="gnn-layer-desc">Sigmoid → Score [0,1]</div></div><div class="active-dot"></div></div>
+      <div class="section-divider"></div>
+      <div id="account-placeholder"><div class="icon">👆</div><div>Click any node to<br/>inspect its GNN profile</div></div>
+      <div id="account-inspector">
+        <div style="text-align:center;margin-bottom:9px">
+          <div class="inspector-avatar" id="insp-avatar"></div>
+          <div style="font-size:13px;font-weight:700;margin-bottom:3px" id="insp-id"></div>
+          <div id="insp-risk-tag"></div>
+        </div>
+        <div class="risk-bar-container">
+          <div class="risk-bar-label"><span style="font-size:10px;color:var(--text-secondary)">GNN Risk Score</span><span style="font-size:11px;font-weight:700;font-family:'JetBrains Mono',monospace" id="insp-risk-pct"></span></div>
+          <div class="risk-bar-track"><div class="risk-bar-fill" id="insp-risk-bar"></div></div>
+        </div>
+        <div id="insp-info-rows"></div>
+        <div class="sub-label">Detected Patterns</div>
+        <div id="insp-patterns"></div>
+        <div class="sub-label">Node Embedding (16-dim)</div>
+        <div class="embedding-vis" id="insp-embedding"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER GRAPH -->
+  <div class="panel" id="center-panel">
+    <div class="panel-header" style="position:absolute;top:0;left:0;right:0;z-index:10;background:rgba(4,13,26,.78);backdrop-filter:blur(8px)">
+      <span class="panel-title">🕸️ Live Transaction Graph <span style="font-weight:400;font-size:8px;color:var(--text-muted);margin-left:6px">Real GNN · GraphSAGE</span></span>
+      <span style="font-size:9px;color:var(--text-muted)" id="graph-time"></span>
+    </div>
+    <svg id="graph-svg"></svg>
+    <div class="graph-overlay-info">
+      <div class="graph-stat">Nodes: <span id="ov-nodes">—</span></div>
+      <div class="graph-stat">Edges: <span id="ov-edges">—</span></div>
+      <div class="graph-stat">High-Risk: <span id="ov-high" style="color:var(--risk-high)">—</span></div>
+      <div class="graph-stat">Critical: <span id="ov-crit" style="color:var(--risk-critical)">—</span></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--risk-low)"></div>Low</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--risk-medium)"></div>Medium</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--risk-high)"></div>High</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--risk-critical)"></div>Critical</div>
+    </div>
+    <div class="gnn-badge">
+      <div style="margin-bottom:2px;font-weight:700;color:var(--accent-purple)">GNN Inference</div>
+      <div>Layer: <span class="lv" id="cur-layer">1/3</span></div>
+      <div>Passes: <span class="lv" id="cur-pass">0</span></div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="panel" id="right-panel">
+    <div class="panel-header">
+      <span class="panel-title">🚨 Alert Feed</span>
+      <span id="alert-count" style="font-size:9px;padding:2px 7px;background:rgba(255,23,68,.15);border:1px solid rgba(255,23,68,.3);border-radius:10px;color:var(--risk-critical)">0 alerts</span>
+    </div>
+    <div class="panel-body" id="alert-feed"></div>
+  </div>
+
+  <!-- BOTTOM CHARTS -->
+  <div class="panel" id="bottom-center">
+    <div id="analytics-grid">
+      <div class="chart-card"><div class="chart-card-title">📊 Risk Score Distribution</div><canvas id="chart-risk"></canvas></div>
+      <div class="chart-card"><div class="chart-card-title">📈 Transaction Volume (Live)</div><canvas id="chart-volume"></canvas></div>
+      <div class="chart-card"><div class="chart-card-title">🎯 Pattern Breakdown</div><canvas id="chart-patterns"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+
+<!-- UPLOAD MODAL -->
+<div id="upload-modal">
+  <div class="modal-card">
+    <div class="modal-title">📂 Upload Custom Transaction Data</div>
+    <div class="modal-subtitle">Provide your own nodes.csv + edges.csv to visualize in real time</div>
+    <div class="file-input-wrap">
+      <label>nodes.csv (required columns: node_id, tx_frequency, avg_amount, account_age, jurisdictions, round_ratio, rapid_cycles)</label>
+      <input type="file" id="nodes-file" accept=".csv" />
+    </div>
+    <div class="file-input-wrap">
+      <label>edges.csv (required columns: src, tgt, amount)</label>
+      <input type="file" id="edges-file" accept=".csv" />
+    </div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn btn-primary" onclick="submitUpload()" style="flex:1">Upload & Analyze</button>
+      <button class="btn btn-outline" onclick="closeUpload()">Cancel</button>
+    </div>
+    <div id="upload-status"></div>
+    <div class="modal-note">ℹ️ Data is processed locally by the GNN backend running on your machine. Nothing is sent to external servers.</div>
+  </div>
+</div>
+
+<script>
+// ─── CONFIG ───────────────────────────────────────────────────────────────────
+const WS_URL    = `ws://${location.host}/ws/stream`;
+const API_BASE  = `${location.origin}/api`;
+const RISK_COLORS = { low:'#00e676', medium:'#ffd600', high:'#ff6d00', critical:'#ff1744' };
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let graphData    = { nodes:[], edges:[] };
+let paused       = false;
+let passCount    = 0;
+let layerCycle   = 1;
+let selectedNode = null;
+let volHistory   = Array(20).fill(0);
+let prevVolume   = 0;
+
+// ─── D3 GRAPH ─────────────────────────────────────────────────────────────────
+const svgEl = document.getElementById('graph-svg');
+const svg   = d3.select(svgEl);
+let W = 0, H = 0, simulation, linkSel, nodeSel, pulseSel, gLink, gPulse, gNode;
+
+function initGraph() {
+  svg.selectAll('*').remove();
+  W = svgEl.clientWidth; H = svgEl.clientHeight;
+  const defs   = svg.append('defs');
+  const filter = defs.append('filter').attr('id','glow');
+  filter.append('feGaussianBlur').attr('stdDeviation','3').attr('result','coloredBlur');
+  const fm = filter.append('feMerge');
+  fm.append('feMergeNode').attr('in','coloredBlur');
+  fm.append('feMergeNode').attr('in','SourceGraphic');
+
+  gLink  = svg.append('g');
+  gPulse = svg.append('g');
+  gNode  = svg.append('g');
+
+  simulation = d3.forceSimulation()
+    .force('link', d3.forceLink().id(d=>d.node_id).distance(90).strength(0.5))
+    .force('charge', d3.forceManyBody().strength(-180))
+    .force('center', d3.forceCenter(W/2, H/2))
+    .force('collision', d3.forceCollide(20))
+    .force('x', d3.forceX(W/2).strength(0.04))
+    .force('y', d3.forceY(H/2).strength(0.04))
+    .on('tick', ticked);
+}
+
+function renderGraph(nodes, edges) {
+  if (!simulation) return;
+  // Preserve positions
+  const posMap = {};
+  (graphData.nodes||[]).forEach(n => { if(n.x) posMap[n.node_id]={x:n.x,y:n.y,vx:n.vx||0,vy:n.vy||0}; });
+  nodes.forEach(n => { if(posMap[n.node_id]) Object.assign(n, posMap[n.node_id]); });
+
+  graphData = { nodes, edges };
+
+  // Build edge objects with node references
+  const nodeMap = {};
+  nodes.forEach(n => nodeMap[n.node_id] = n);
+  const edgeObjs = edges.map(e => ({
+    ...e,
+    source: nodeMap[e.src] || e.src,
+    target: nodeMap[e.tgt] || e.tgt,
+  })).filter(e => e.source && e.target && typeof e.source === 'object');
+
+  linkSel = gLink.selectAll('line').data(edgeObjs, d=>d.id||`${d.src}-${d.tgt}`)
+    .join(
+      enter => enter.append('line')
+        .attr('stroke-width', d => Math.max(1, Math.log((d.amount||1000)/1000)))
+        .attr('stroke', d => (d.source?.risk_level==='critical'||d.target?.risk_level==='critical') ? 'rgba(255,109,0,0.55)' : 'rgba(0,200,255,0.22)')
+        .attr('stroke-opacity',0).call(s=>s.transition().duration(400).attr('stroke-opacity',1))
+    );
+
+  pulseSel = gPulse.selectAll('circle.pr')
+    .data(nodes.filter(n=>n.risk_level==='critical'), d=>d.node_id)
+    .join(enter => {
+      const c = enter.append('circle').attr('class','pr').attr('r',14)
+        .attr('fill','none').attr('stroke','#ff1744').attr('stroke-width',2).attr('opacity',0.7);
+      function pulse(s) {
+        s.transition().duration(1800).ease(d3.easeCubicOut)
+          .attr('r',30).attr('opacity',0)
+          .on('end', function(){ d3.select(this).attr('r',14).attr('opacity',0.7); pulse(d3.select(this)); });
+      }
+      c.each(function(){ pulse(d3.select(this)); });
+      return c;
+    });
+
+  nodeSel = gNode.selectAll('g.node').data(nodes, d=>d.node_id)
+    .join(
+      enter => {
+        const g = enter.append('g').attr('class','node')
+          .call(d3.drag().on('start',dgs).on('drag',dgd).on('end',dge))
+          .on('click', (ev,d) => inspectNode(d))
+          .on('mouseover', showTip)
+          .on('mouseout', hideTip);
+        g.append('circle').attr('r',0)
+          .attr('fill', d=>RISK_COLORS[d.risk_level||'low'])
+          .attr('stroke', d=>d.risk_level==='critical'?'#ff1744':'rgba(255,255,255,0.15)')
+          .attr('stroke-width', d=>d.risk_level==='critical'?2:1)
+          .attr('filter','url(#glow)')
+          .transition().duration(500).attr('r', d=>d.risk_level==='critical'?14:d.risk_level==='high'?12:10);
+        g.append('text').attr('class','node-label').attr('dy',19).attr('text-anchor','middle')
+          .text(d=>d.node_id.slice(-5));
+        return g;
+      },
+      update => {
+        update.select('circle').transition().duration(350)
+          .attr('fill', d=>RISK_COLORS[d.risk_level||'low'])
+          .attr('r', d=>d.risk_level==='critical'?14:d.risk_level==='high'?12:10)
+          .attr('stroke', d=>d.risk_level==='critical'?'#ff1744':'rgba(255,255,255,0.15)');
+        return update;
+      }
+    );
+
+  simulation.nodes(nodes);
+  simulation.force('link').links(edgeObjs);
+  simulation.alpha(0.08).restart();
+}
+
+function ticked() {
+  if(!linkSel) return;
+  const cx=d=>Math.max(20,Math.min(W-20,d.x||W/2));
+  const cy=d=>Math.max(48,Math.min(H-28,d.y||H/2));
+  linkSel.attr('x1',d=>cx(d.source)).attr('y1',d=>cy(d.source))
+         .attr('x2',d=>cx(d.target)).attr('y2',d=>cy(d.target));
+  nodeSel.attr('transform',d=>`translate(${cx(d)},${cy(d)})`);
+  pulseSel.attr('cx',d=>cx(d)).attr('cy',d=>cy(d));
+}
+
+function dgs(ev,d){if(!ev.active)simulation.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y}
+function dgd(ev,d){d.fx=ev.x;d.fy=ev.y}
+function dge(ev,d){if(!ev.active)simulation.alphaTarget(0);d.fx=null;d.fy=null}
+
+function animatePulse() {
+  if(!graphData.edges.length) return;
+  const e = graphData.edges[Math.floor(Math.random()*graphData.edges.length)];
+  const srcNode = graphData.nodes.find(n=>n.node_id===e.src);
+  const tgtNode = graphData.nodes.find(n=>n.node_id===e.tgt);
+  if(!srcNode||!srcNode.x||!tgtNode) return;
+  svg.append('circle').attr('cx',srcNode.x).attr('cy',srcNode.y)
+    .attr('r',5).attr('fill',srcNode.risk_level==='critical'?'#ff6d00':'#00f5ff')
+    .attr('opacity',.9).attr('filter','url(#glow)')
+    .transition().duration(720).ease(d3.easeLinear)
+    .attr('cx',tgtNode.x).attr('cy',tgtNode.y).attr('opacity',0).attr('r',2).remove();
+}
+
+// ─── OVERLAY ──────────────────────────────────────────────────────────────────
+function fmtAmt(a){if(a>=1e6)return(a/1e6).toFixed(1)+'M';if(a>=1e3)return(a/1e3).toFixed(1)+'K';return(+a).toFixed(0)}
+
+function updateOverlay(data) {
+  const nodes = data.nodes||[];
+  const high  = nodes.filter(n=>n.risk_level==='high').length;
+  const crit  = nodes.filter(n=>n.risk_level==='critical').length;
+  document.getElementById('ov-nodes').textContent  = nodes.length;
+  document.getElementById('ov-edges').textContent  = (data.edges||[]).length;
+  document.getElementById('ov-high').textContent   = high;
+  document.getElementById('ov-crit').textContent   = crit;
+  document.getElementById('stat-nodes').textContent= nodes.length;
+  document.getElementById('stat-edges').textContent= (data.edges||[]).length;
+  document.getElementById('stat-mules').textContent= crit;
+  document.getElementById('stat-volume').textContent='$'+fmtAmt(data.total_volume||0);
+  document.getElementById('hdr-flagged').textContent=(data.alerts||[]).length;
+  document.getElementById('graph-time').textContent=new Date().toLocaleTimeString();
+
+  // Model metrics
+  const m = data.model_metrics||{};
+  if(m.auc)  document.getElementById('hdr-auc').textContent =(m.auc*100).toFixed(1)+'%';
+  if(m.f1)   document.getElementById('hdr-f1').textContent  =m.f1.toFixed(3);
+  if(m.precision) document.getElementById('hdr-prec').textContent=m.precision.toFixed(3);
+}
+
+// ─── TOOLTIP ──────────────────────────────────────────────────────────────────
+function showTip(ev, d) {
+  const t = document.getElementById('tooltip');
+  t.style.display='block'; t.style.left=(ev.clientX+14)+'px'; t.style.top=(ev.clientY-10)+'px';
+  t.innerHTML=`<div style="font-weight:700;margin-bottom:4px;color:var(--accent-cyan)">${d.node_id}</div>
+    <div style="display:flex;gap:5px;align-items:center;margin-bottom:4px">
+      <span class="risk-tag ${d.risk_level||'low'}">${(d.risk_level||'low').toUpperCase()}</span>
+      <span style="font-family:'JetBrains Mono',monospace">${((d.risk_score||0)*100).toFixed(1)}%</span>
+    </div>
+    <div style="font-size:9px;color:var(--text-secondary)">Avg Tx: $${fmtAmt(d.avg_amount||0)}</div>
+    <div style="font-size:9px;color:var(--text-secondary)">Freq: ${(d.tx_frequency||0).toFixed(1)}/day · Age: ${d.account_age||0}d</div>
+    ${(d.patterns||[]).length?`<div style="margin-top:4px">${d.patterns.map(p=>`<span class="pattern-badge pattern-${p}">${p}</span>`).join(' ')}</div>`:''}`;
+}
+function hideTip(){document.getElementById('tooltip').style.display='none'}
+
+// ─── INSPECTOR ────────────────────────────────────────────────────────────────
+function inspectNode(d) {
+  selectedNode = d;
+  document.getElementById('account-placeholder').style.display='none';
+  document.getElementById('account-inspector').style.display='block';
+  const emojis={low:'🟢',medium:'🟡',high:'🟠',critical:'🔴'};
+  const av=document.getElementById('insp-avatar');
+  av.textContent=emojis[d.risk_level||'low'];
+  av.style.background=`radial-gradient(circle,${RISK_COLORS[d.risk_level||'low']}22,transparent)`;
+  av.style.border=`2px solid ${RISK_COLORS[d.risk_level||'low']}55`;
+  document.getElementById('insp-id').textContent=d.node_id;
+  document.getElementById('insp-risk-tag').innerHTML=`<span class="risk-tag ${d.risk_level||'low'}">${(d.risk_level||'low').toUpperCase()} RISK</span>`;
+  const pct=((d.risk_score||0)*100).toFixed(1)+'%';
+  document.getElementById('insp-risk-pct').textContent=pct;
+  const bar=document.getElementById('insp-risk-bar');
+  bar.style.width=pct;
+  bar.style.background=`linear-gradient(90deg,${RISK_COLORS[d.risk_level||'low']}66,${RISK_COLORS[d.risk_level||'low']})`;
+  document.getElementById('insp-info-rows').innerHTML=`
+    <div class="info-row"><span class="key">Jurisdiction</span><span class="val">🌍 ${d.jurisdiction||'??'}</span></div>
+    <div class="info-row"><span class="key">Account Age</span><span class="val">${d.account_age||0}d</span></div>
+    <div class="info-row"><span class="key">Tx Frequency</span><span class="val">${(d.tx_frequency||0).toFixed(2)}/day</span></div>
+    <div class="info-row"><span class="key">Avg Amount</span><span class="val">$${fmtAmt(d.avg_amount||0)}</span></div>
+    <div class="info-row"><span class="key">Rapid Cycles</span><span class="val">${d.rapid_cycles||0}</span></div>
+    <div class="info-row"><span class="key">Round Ratio</span><span class="val">${((d.round_ratio||0)*100).toFixed(0)}%</span></div>
+    <div class="info-row"><span class="key">In / Out</span><span class="val">↓${d.in_degree||0} ↑${d.out_degree||0}</span></div>
+    <div class="info-row"><span class="key">Jurisdictions</span><span class="val">${d.jurisdictions||1} countries</span></div>
+  `;
+  document.getElementById('insp-patterns').innerHTML=(d.patterns||[]).length
+    ?(d.patterns.map(p=>`<span class="pattern-chip">⚠️ ${p}</span>`).join(''))
+    :'<span style="font-size:10px;color:var(--text-muted)">No suspicious patterns</span>';
+  const emb=document.getElementById('insp-embedding');
+  emb.innerHTML='';
+  const embedding=d.embedding||Array.from({length:16},()=>Math.random());
+  embedding.forEach(v=>{const b=document.createElement('div');b.className='embed-bar';b.style.height=(v*100)+'%';emb.appendChild(b);});
+}
+
+// ─── ALERTS ───────────────────────────────────────────────────────────────────
+let renderedAlertIds = new Set();
+
+function renderAlerts(alerts) {
+  const feed = document.getElementById('alert-feed');
+  let added = 0;
+  (alerts||[]).slice(0,20).forEach(a => {
+    if(renderedAlertIds.has(a.id)) return;
+    renderedAlertIds.add(a.id);
+    const sevMap = {critical:'alert-critical',high:'alert-high',medium:'alert-medium',info:'alert-info'};
+    const colorMap = {critical:'var(--risk-critical)',high:'var(--risk-high)',medium:'var(--risk-medium)',info:'var(--accent-cyan)'};
+    const el = document.createElement('div');
+    el.className = `alert-item ${sevMap[a.severity]||'alert-info'}`;
+    el.innerHTML = `
+      <div class="alert-header">
+        <span class="alert-type" style="color:${colorMap[a.severity]||'var(--accent-cyan)'}">${a.title}</span>
+        <span class="alert-time">${a.ts}</span>
+      </div>
+      <div class="alert-msg">${a.msg}</div>
+      <div class="alert-accounts">▸ ${a.node_id} | Score: ${((a.score||0)*100).toFixed(1)}% | ${a.jurisdiction||''}</div>
+    `;
+    feed.insertBefore(el, feed.firstChild);
+    added++;
+  });
+  while(feed.children.length > 40) feed.removeChild(feed.lastChild);
+  document.getElementById('alert-count').textContent = `${renderedAlertIds.size} alerts`;
+}
+
+// ─── CHARTS ───────────────────────────────────────────────────────────────────
+let chartRisk, chartVol, chartPat;
+Chart.defaults.color = '#7ba3cc';
+Chart.defaults.borderColor = 'rgba(0,200,255,0.07)';
+
+function initCharts() {
+  chartRisk = new Chart(document.getElementById('chart-risk'),{
+    type:'bar',
+    data:{labels:['0-10','10-20','20-30','30-40','40-50','50-60','60-70','70-80','80-90','90+'],
+      datasets:[{data:Array(10).fill(0),
+        backgroundColor:['#00e676','#00e676','#00e676','#ffd600','#ffd600','#ff6d00','#ff6d00','#ff1744','#ff1744','#ff1744'],
+        borderRadius:4,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:260},
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'rgba(0,200,255,0.04)'},ticks:{font:{size:7}}},
+        y:{grid:{color:'rgba(0,200,255,0.04)'},ticks:{font:{size:8}},beginAtZero:true}}}
+  });
+  chartVol = new Chart(document.getElementById('chart-volume'),{
+    type:'line',
+    data:{labels:Array(20).fill(''),
+      datasets:[{data:Array(20).fill(0),borderColor:'#00c8ff',backgroundColor:'rgba(0,200,255,0.07)',fill:true,tension:0.4,pointRadius:2,borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:180},
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'rgba(0,200,255,0.04)'},ticks:{display:false}},
+        y:{grid:{color:'rgba(0,200,255,0.04)'},ticks:{font:{size:8}},beginAtZero:true,
+          title:{display:true,text:'$K',font:{size:8},color:'#7ba3cc'}}}}
+  });
+  chartPat = new Chart(document.getElementById('chart-patterns'),{
+    type:'doughnut',
+    data:{labels:['Smurfing','Layering','Mule-Chain','Fan-Out','Fan-In'],
+      datasets:[{data:[1,1,1,1,1],backgroundColor:['#ff6d00','#ff1744','#a56fff','#00c8ff','#ffd600'],
+        borderColor:'rgba(4,13,26,0.8)',borderWidth:3,hoverOffset:5}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
+      plugins:{legend:{position:'right',labels:{font:{size:9},padding:5,color:'#7ba3cc',boxWidth:8}}}}
+  });
+}
+
+function updateCharts(data) {
+  if(!chartRisk) return;
+  const nodes = data.nodes||[];
+  const bins  = Array(10).fill(0);
+  nodes.forEach(n=>{ const i=Math.min(9,Math.floor((n.risk_score||0)*10)); bins[i]++; });
+  chartRisk.data.datasets[0].data = bins; chartRisk.update('none');
+
+  const newVol = data.total_volume||0;
+  const delta  = Math.max(0,(newVol - prevVolume)/1000);
+  prevVolume   = newVol;
+  volHistory.push(Math.round(delta)); volHistory.shift();
+  chartVol.data.datasets[0].data = [...volHistory]; chartVol.update('none');
+
+  const pc = data.pattern_counts||{};
+  const vals=[pc.SMURFING||0,pc.LAYERING||0,pc['MULE-CHAIN']||0,pc['FAN-OUT']||0,pc['FAN-IN']||0];
+  chartPat.data.datasets[0].data=vals.every(v=>v===0)?[1,1,1,1,1]:vals; chartPat.update('none');
+}
+
+// ─── WEBSOCKET ────────────────────────────────────────────────────────────────
+let ws = null;
+let wsRetry = 0;
+
+function connectWS() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    wsRetry = 0;
+    document.getElementById('ws-status').className='ws-badge ws-connected';
+    document.getElementById('ws-status').textContent='⬤ Connected';
+    console.log('WS connected');
+  };
+
+  ws.onmessage = (ev) => {
+    if(paused) return;
+    try {
+      const msg = JSON.parse(ev.data);
+      const data = msg.data;
+      if(!data) return;
+
+      renderGraph(data.nodes||[], data.edges||[]);
+      renderAlerts(data.alerts||[]);
+      updateOverlay(data);
+      updateCharts(data);
+
+      // GNN layer cycle indicator
+      layerCycle = (layerCycle%3)+1;
+      if(layerCycle===1) passCount++;
+      document.getElementById('cur-layer').textContent=`${layerCycle}/3`;
+      document.getElementById('cur-pass').textContent=passCount;
+
+      // Animate GNN pulses
+      animatePulse(); animatePulse();
+
+      // Refresh selected node
+      if(selectedNode) {
+        const found = (data.nodes||[]).find(n=>n.node_id===selectedNode.node_id);
+        if(found) inspectNode(found);
+      }
+    } catch(e){ console.warn('WS parse error:', e); }
+  };
+
+  ws.onerror = () => {
+    document.getElementById('ws-status').className='ws-badge ws-disconnected';
+    document.getElementById('ws-status').textContent='⬤ Error';
+  };
+
+  ws.onclose = () => {
+    document.getElementById('ws-status').className='ws-badge ws-disconnected';
+    document.getElementById('ws-status').textContent='⬤ Disconnected';
+    // Reconnect with backoff
+    wsRetry++;
+    const delay = Math.min(10000, 1000 * wsRetry);
+    console.log(`WS closed. Reconnecting in ${delay}ms...`);
+    setTimeout(connectWS, delay);
+  };
+}
+
+// ─── CONTROLS ─────────────────────────────────────────────────────────────────
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pause-btn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+}
+
+async function injectScenario(type) {
+  try {
+    const r = await fetch(`${API_BASE}/inject/${type}`, {method:'POST'});
+    const d = await r.json();
+    console.log(`Injected ${type}:`, d);
+  } catch(e){ console.warn('Inject failed:', e); }
+}
+
+// ─── UPLOAD ───────────────────────────────────────────────────────────────────
+function openUpload()  { document.getElementById('upload-modal').classList.add('open'); }
+function closeUpload() { document.getElementById('upload-modal').classList.remove('open'); }
+
+async function submitUpload() {
+  const nodesFile = document.getElementById('nodes-file').files[0];
+  const edgesFile = document.getElementById('edges-file').files[0];
+  if(!nodesFile || !edgesFile) {
+    document.getElementById('upload-status').innerHTML='<span style="color:var(--risk-high)">Please select both files.</span>';
+    return;
+  }
+  document.getElementById('upload-status').innerHTML='<span style="color:var(--accent-cyan)">Uploading...</span>';
+  const fd = new FormData();
+  fd.append('nodes_file', nodesFile);
+  fd.append('edges_file', edgesFile);
+  try {
+    const r = await fetch(`${API_BASE}/upload`, {method:'POST', body:fd});
+    const d = await r.json();
+    document.getElementById('upload-status').innerHTML=
+      `<span style="color:var(--risk-low)">✅ Loaded ${d.nodes_loaded} nodes, ${d.edges_loaded} edges.</span>`;
+    setTimeout(closeUpload, 1500);
+  } catch(e) {
+    document.getElementById('upload-status').innerHTML=`<span style="color:var(--risk-critical)">❌ Upload failed: ${e.message}</span>`;
+  }
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  initGraph();
+  initCharts();
+  connectWS();
+  setInterval(animatePulse, 520);
+  window.addEventListener('resize', ()=>{
+    W=svgEl.clientWidth; H=svgEl.clientHeight;
+    simulation?.force('center',d3.forceCenter(W/2,H/2)).alpha(0.05).restart();
+  });
+});
+</script>
+</body>
+</html>
