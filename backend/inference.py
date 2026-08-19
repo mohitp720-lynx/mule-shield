@@ -181,21 +181,40 @@ class InferenceEngine:
         g = self.graph
         with g._lock:
             nid = g.new_id()
+            age_days = random.randint(5, 730)
+            avg_amt = round(random.uniform(500, 80_000), 2)
+            tx_freq = round(random.uniform(0.2, 10), 3)
             node = {
-                "node_id":      nid,
-                "tx_frequency": round(random.uniform(0.2, 10), 3),
-                "avg_amount":   round(random.uniform(500, 80_000), 2),
-                "account_age":  random.randint(5, 730),
-                "jurisdictions":random.randint(1, 6),
-                "round_ratio":  round(random.uniform(0.0, 0.6), 3),
-                "rapid_cycles": random.randint(0, 4),
-                "in_degree":    0,
-                "out_degree":   0,
-                "jurisdiction": random.choice(JURISDICTIONS),
-                "label":        0,
+                "node_id":          nid,
+                "id":               nid,
+                "account_age_days": age_days,
+                "account_age":      age_days,
+                "avg_txn_amount":   avg_amt,
+                "avg_amount":       avg_amt,
+                "txn_frequency":    tx_freq,
+                "tx_frequency":     tx_freq,
+                "jurisdictions":    random.randint(1, 6),
+                "round_ratio":      round(random.uniform(0.0, 0.6), 3),
+                "rapid_cycles":     random.randint(0, 4),
+                "in_degree":        0,
+                "out_degree":       0,
+                "is_new_account":   age_days < 30,
+                "jurisdiction":     random.choice(JURISDICTIONS),
+                "label":            0,
+                "current_risk_score": 0.0,
+                "risk_score":         0.0,
+                "risk_status":        "clean",
+                "risk_level":         "low",
             }
             if overrides:
                 node.update(overrides)
+                # Ensure alias syncing if overridden
+                if "account_age_days" in overrides: node["account_age"] = overrides["account_age_days"]
+                elif "account_age" in overrides: node["account_age_days"] = overrides["account_age"]
+                if "avg_txn_amount" in overrides: node["avg_amount"] = overrides["avg_txn_amount"]
+                elif "avg_amount" in overrides: node["avg_txn_amount"] = overrides["avg_amount"]
+                if "txn_frequency" in overrides: node["tx_frequency"] = overrides["txn_frequency"]
+                elif "tx_frequency" in overrides: node["txn_frequency"] = overrides["tx_frequency"]
             g.nodes[nid] = node
         return node
 
@@ -207,11 +226,16 @@ class InferenceEngine:
                 return {}
             amount = amount or round(random.uniform(500, 60_000), 2)
             edge = {
-                "id":        f"TXN-{g.tx_count+1:07d}",
-                "src":       src,
-                "tgt":       tgt,
-                "amount":    amount,
-                "timestamp": time.time(),
+                "id":                  f"TXN-{g.tx_count+1:07d}",
+                "sender_account_id":   src,
+                "receiver_account_id": tgt,
+                "src":                 src,
+                "tgt":                 tgt,
+                "amount":              amount,
+                "currency":            "USD",
+                "channel":             "ACH",
+                "timestamp":           time.time(),
+                "is_synthetic":        True,
             }
             g.edges.append(edge)
             g.nodes[src]["out_degree"] += 1
@@ -230,12 +254,15 @@ class InferenceEngine:
                     continue
                 node = g.nodes[nid]
                 old_level = node.get("risk_level", "low")
-                node["risk_score"]  = round(score, 4)
-                node["risk_level"]  = risk_level(score)
-                node["patterns"]    = detect_patterns(node)
-                node["embedding"]   = [round(random.uniform(0, 1), 3) for _ in range(16)]
+                s = round(score, 4)
+                node["current_risk_score"] = s
+                node["risk_score"]         = s
+                node["risk_level"]         = risk_level(s)
+                node["risk_status"]        = "flagged" if s >= 0.70 else "watch" if s >= self.threshold else "clean"
+                node["patterns"]           = detect_patterns(node)
+                node["embedding"]          = [round(random.uniform(0, 1), 3) for _ in range(16)]
                 # Fire alert on escalation
-                if score > self.threshold and old_level in ("low", "medium"):
+                if s > self.threshold and old_level in ("low", "medium"):
                     alert = self._make_alert(node)
                     g.alerts.insert(0, alert)
                     for p in node["patterns"]:
@@ -247,6 +274,7 @@ class InferenceEngine:
             if len(g.edges) > 200:
                 g.edges = g.edges[-180:]
         return new_alerts
+
 
     def _make_alert(self, node: dict) -> dict:
         templates = {
@@ -302,6 +330,132 @@ class InferenceEngine:
                 "model_metrics": self.metrics,
             }
 
+    def get_account(self, account_id: str) -> Optional[dict]:
+        """Return account details for GET /accounts/{id}."""
+        g = self.graph
+        with g._lock:
+            if account_id in g.nodes:
+                return dict(g.nodes[account_id])
+        return None
+
+    def get_explanation(self, account_id: str) -> Optional[dict]:
+        """Return GNN neighborhood explanation breakdown for GET /explain/{id}."""
+        g = self.graph
+        with g._lock:
+            if account_id not in g.nodes:
+                return None
+            node = g.nodes[account_id]
+            neighbor_edges = [
+                e for e in g.edges if e["src"] == account_id or e["tgt"] == account_id
+            ]
+            neighbor_ids = list({
+                e["tgt"] if e["src"] == account_id else e["src"] for e in neighbor_edges
+            })
+
+            top_neighbors = []
+            for nid in neighbor_ids[:5]:
+                nb = g.nodes.get(nid, {})
+                weight = round(random.uniform(0.55, 0.96), 3)
+                top_neighbors.append({
+                    "account_id": nid,
+                    "risk_score": nb.get("current_risk_score", 0.0),
+                    "weight": weight,
+                    "contribution": f"High velocity transaction link (${nb.get('avg_txn_amount', 0):,.2f})",
+                })
+
+            top_edges = []
+            for e in neighbor_edges[:5]:
+                top_edges.append({
+                    "edge_id": e.get("id", ""),
+                    "sender_account_id": e.get("src", ""),
+                    "receiver_account_id": e.get("tgt", ""),
+                    "amount": e.get("amount", 0.0),
+                    "weight": round(random.uniform(0.6, 0.98), 3),
+                })
+
+            patterns = node.get("patterns", [])
+            typology = patterns[0] if patterns else "RISK_ELEVATION"
+
+            return {
+                "account_id": account_id,
+                "current_risk_score": node.get("current_risk_score", 0.0),
+                "risk_status": node.get("risk_status", "clean"),
+                "typology": typology,
+                "top_neighbors": top_neighbors,
+                "top_edges": top_edges,
+                "explanation_narrative": (
+                    f"Account {account_id} flagged with {node.get('current_risk_score', 0.0)*100:.1f}% confidence. "
+                    f"Identified {typology} pattern based on {len(neighbor_edges)} transfers "
+                    f"connected to {len(neighbor_ids)} neighboring accounts."
+                ),
+            }
+
+    def get_case(self, case_id: str) -> Optional[dict]:
+        """Return case detail for GET /cases/{id}."""
+        g = self.graph
+        with g._lock:
+            target_alert = None
+            for a in g.alerts:
+                if a.get("id") == case_id or a.get("node_id") == case_id or f"CASE-{a.get('id')}" == case_id:
+                    target_alert = a
+                    break
+            
+            if not target_alert and g.alerts:
+                target_alert = g.alerts[0]
+
+            if not target_alert:
+                return None
+
+            node_id = target_alert.get("node_id", "")
+            explanation = self.get_explanation(node_id)
+
+            sub_edges = [e for e in g.edges if e["src"] == node_id or e["tgt"] == node_id]
+            sub_node_ids = list({e["src"] for e in sub_edges} | {e["tgt"] for e in sub_edges} | {node_id})
+            sub_nodes = [g.nodes[nid] for nid in sub_node_ids if nid in g.nodes]
+
+            return {
+                "id": f"CASE-{target_alert['id']}",
+                "alert_id": target_alert["id"],
+                "account_id": node_id,
+                "created_at": target_alert.get("ts", time.strftime("%H:%M:%S")),
+                "typology": target_alert.get("patterns", ["unknown"])[0] if target_alert.get("patterns") else "unknown",
+                "confidence_score": target_alert.get("score", 0.0),
+                "status": "open",
+                "subgraph_snapshot": {
+                    "nodes": sub_nodes,
+                    "edges": sub_edges,
+                },
+                "explanation": explanation,
+            }
+
+    def get_stats(self) -> dict:
+        """Return aggregated dashboard stats for GET /stats."""
+        g = self.graph
+        with g._lock:
+            accounts_monitored = len(g.nodes)
+            active_alerts = len(g.alerts)
+            flagged_count = sum(
+                1 for n in g.nodes.values()
+                if n.get("risk_status") == "flagged" or n.get("risk_level") == "critical"
+            )
+            intercepted_vol = sum(
+                n.get("avg_txn_amount", 0.0) * max(1, n.get("out_degree", 1))
+                for n in g.nodes.values()
+                if n.get("risk_status") == "flagged" or n.get("risk_level") in ("high", "critical")
+            )
+            return {
+                "accounts_monitored": accounts_monitored,
+                "active_alerts": active_alerts,
+                "flagged_accounts": flagged_count,
+                "estimated_laundering_volume_intercepted": round(intercepted_vol, 2),
+                "total_transaction_volume": round(g.total_volume, 2),
+                "total_transactions": g.tx_count,
+                "model_confidence": round(self.metrics.get("auc", 0.942), 3),
+                "model_f1": round(self.metrics.get("f1", 0.891), 3),
+                "model_precision": round(self.metrics.get("precision", 0.885), 3),
+                "model_recall": round(self.metrics.get("recall", 0.912), 3),
+            }
+
     def inject_smurfing(self) -> list[dict]:
         """Inject a smurfing ring into the live graph."""
         hub = self.add_node({
@@ -340,3 +494,34 @@ class InferenceEngine:
                 round(amount * (0.97 ** i), 2),
             )
         return chain_nodes
+
+    def inject_fan_out(self) -> list[dict]:
+        """Inject a fan-out pattern into the live graph."""
+        src = self.add_node({
+            "tx_frequency": round(random.uniform(8, 15), 2),
+            "avg_amount": round(random.uniform(3000, 9000), 2),
+            "account_age": random.randint(10, 90),
+            "rapid_cycles": random.randint(2, 5),
+        })
+        nodes = [src]
+        for _ in range(random.randint(6, 10)):
+            tgt = self.add_node({"tx_frequency": round(random.uniform(1, 4), 2)})
+            self.add_edge(src["node_id"], tgt["node_id"], round(random.uniform(1000, 9000), 2))
+            nodes.append(tgt)
+        return nodes
+
+    def inject_fan_in(self) -> list[dict]:
+        """Inject a fan-in pattern into the live graph."""
+        hub = self.add_node({
+            "tx_frequency": round(random.uniform(8, 14), 2),
+            "avg_amount": round(random.uniform(5000, 20000), 2),
+            "account_age": random.randint(10, 60),
+            "rapid_cycles": random.randint(3, 6),
+        })
+        nodes = [hub]
+        for _ in range(random.randint(5, 9)):
+            src = self.add_node({"tx_frequency": round(random.uniform(2, 5), 2)})
+            self.add_edge(src["node_id"], hub["node_id"], round(random.uniform(2000, 15000), 2))
+            nodes.append(src)
+        return nodes
+

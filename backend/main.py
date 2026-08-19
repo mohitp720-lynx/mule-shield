@@ -179,6 +179,39 @@ async def health_check():
     })
 
 
+@app.get("/stats")
+async def get_stats():
+    """Return top-line metrics: accounts monitored, active alerts, volume, model confidence."""
+    return JSONResponse(engine.get_stats())
+
+
+@app.get("/accounts/{account_id}")
+async def get_account(account_id: str):
+    """Return profile, graph degrees, risk score, and risk status for a single account."""
+    acc = engine.get_account(account_id)
+    if not acc:
+        raise HTTPException(status_code=404, detail=f"Account '{account_id}' not found")
+    return JSONResponse(acc)
+
+
+@app.get("/cases/{case_id}")
+async def get_case(case_id: str):
+    """Return investigation case detail with subgraph snapshot and explanation JSON."""
+    case_detail = engine.get_case(case_id)
+    if not case_detail:
+        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found")
+    return JSONResponse(case_detail)
+
+
+@app.get("/explain/{account_id}")
+async def get_explanation(account_id: str):
+    """Return GNN neighborhood explanation (top contributing neighbors, edge weights, narrative)."""
+    expl = engine.get_explanation(account_id)
+    if not expl:
+        raise HTTPException(status_code=404, detail=f"Account '{account_id}' not found for explanation")
+    return JSONResponse(expl)
+
+
 @app.get("/", response_class=HTMLResponse)
 async def serve_frontend():
     """Serve the main HTML frontend."""
@@ -209,7 +242,7 @@ async def get_metrics():
         "threshold": engine.threshold,
         "node_count": len(engine.graph.nodes),
         "edge_count": len(engine.graph.edges),
-        "mule_count": sum(1 for n in engine.graph.nodes.values() if n.get("risk_level") == "critical"),
+        "mule_count": sum(1 for n in engine.graph.nodes.values() if n.get("risk_level") == "critical" or n.get("risk_status") == "flagged"),
     })
 
 
@@ -240,13 +273,18 @@ async def add_transaction(req: TransactionRequest):
 
 @app.post("/api/inject/{scenario}")
 async def inject_scenario(scenario: str):
-    """Inject a named scenario: smurfing | mule_chain."""
-    if scenario == "smurfing":
+    """Inject a named scenario: smurfing | mule_chain | fan_out | fan_in."""
+    scenario_clean = scenario.lower().replace("-", "_")
+    if scenario_clean == "smurfing":
         nodes = engine.inject_smurfing()
-    elif scenario == "mule_chain":
+    elif scenario_clean in ("mule_chain", "mulechain"):
         nodes = engine.inject_mule_chain()
+    elif scenario_clean in ("fan_out", "fanout"):
+        nodes = engine.inject_fan_out()
+    elif scenario_clean in ("fan_in", "fanin"):
+        nodes = engine.inject_fan_in()
     else:
-        raise HTTPException(status_code=400, detail=f"Unknown scenario '{scenario}'")
+        raise HTTPException(status_code=400, detail=f"Unknown scenario '{scenario}'. Choose: smurfing, mule_chain, fan_out, fan_in")
 
     scores = engine.run_inference()
     alerts = engine.update_scores(scores)
@@ -254,6 +292,7 @@ async def inject_scenario(scenario: str):
         "injected_nodes": [n["node_id"] for n in nodes],
         "new_alerts":     alerts,
     })
+
 
 
 @app.post("/api/upload")
