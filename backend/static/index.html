@@ -301,10 +301,11 @@
   </div>
 </div>
 
-<script>
 // ─── CONFIG ───────────────────────────────────────────────────────────────────
-const WS_URL    = `ws://${location.host}/ws/stream`;
-const API_BASE  = `${location.origin}/api`;
+const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+const WS_URL   = `${protocol}//${location.host}/ws/stream`;
+const API_BASE = `${location.origin}/api`;
+
 const RISK_COLORS = { low:'#00e676', medium:'#ffd600', high:'#ff6d00', critical:'#ff1744' };
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
